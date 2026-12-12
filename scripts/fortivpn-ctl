@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# FortiVPN widget helper. Runs as your normal user; root work is done by the
+# openfortivpn-saml.service system unit, which polkit lets you start and stop.
+#
+#   fortivpn-ctl status      prints "<state>\t<address>"
+#                            state: disconnected|connecting|connected|disconnecting|failed|missing
+#   fortivpn-ctl connect     start the VPN and open the SAML login page
+#   fortivpn-ctl disconnect  stop the VPN
+#   fortivpn-ctl login       open the SAML login page again
+set -uo pipefail
+
+UNIT=openfortivpn-saml.service
+LOGIN_WAIT=30   # seconds to wait for openfortivpn to print the login URL
+
+notify() { notify-send -a FortiVPN "FortiVPN" "$1" 2>/dev/null || true; }
+
+installed() { [[ -n "$(systemctl show -p FragmentPath --value "$UNIT" 2>/dev/null)" ]]; }
+
+state() {
+  installed || { echo missing; return; }
+  case "$(systemctl show -p ActiveState --value "$UNIT" 2>/dev/null)" in
+    active) echo connected ;;
+    activating|reloading) echo connecting ;;
+    deactivating) echo disconnecting ;;
+    failed) echo failed ;;
+    *) echo disconnected ;;
+  esac
+}
+
+address() {
+  ip -o -4 addr show 2>/dev/null | awk '$2 ~ /^ppp/ { sub(/\/.*/, "", $4); print $4; exit }'
+}
+
+# openfortivpn prints "Authenticate at '<url>'" once its local SAML listener
+# is up. Read it from this run's journal only, so an old run's URL is never
+# reused. Only http(s) URLs are opened.
+login_url() {
+  local inv
+  inv="$(systemctl show -p InvocationID --value "$UNIT" 2>/dev/null)"
+  [[ -n "$inv" ]] || return 1
+  journalctl -q -o cat "_SYSTEMD_INVOCATION_ID=$inv" 2>/dev/null |
+    sed -n "s/.*Authenticate at '\(https\?:\/\/[^' ]*\)'.*/\1/p" | tail -n1
+}
+
+open_login() {
+  local url="" i
+  for (( i = 0; i < LOGIN_WAIT * 2; i++ )); do
+    url="$(login_url)"
+    [[ -n "$url" ]] && break
+    case "$(state)" in connected|failed|disconnected) return 0 ;; esac
+    sleep 0.5
+  done
+  if [[ -n "$url" ]]; then
+    omarchy-launch-browser "$url" >/dev/null 2>&1 || xdg-open "$url" >/dev/null 2>&1 &
+  else
+    notify "No login page was offered. Check: journalctl -u $UNIT"
+  fi
+}
+
+case "${1-}" in
+  status)
+    printf '%s\t%s\n' "$(state)" "$(address)"
+    ;;
+  connect)
+    installed || { notify "Not set up yet. Run scripts/install-system with sudo once."; exit 1; }
+    case "$(state)" in
+      connected) exit 0 ;;
+      connecting) open_login; exit 0 ;;
+    esac
+    systemctl start --no-block "$UNIT" || { notify "Could not start the VPN (permission denied?)."; exit 1; }
+    open_login
+    ;;
+  disconnect)
+    systemctl stop --no-block "$UNIT" || notify "Could not stop the VPN."
+    ;;
+  login)
+    open_login
+    ;;
+  *)
+    echo "usage: $0 status|connect|disconnect|login" >&2
+    exit 2
+    ;;
+esac

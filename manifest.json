@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "fortivpn.bar",
+  "name": "FortiVPN",
+  "version": "0.1.0",
+  "author": "playmobiel",
+  "license": "MIT",
+  "description": "Connect openfortivpn with SAML login from the Omarchy bar and show the tunnel state.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "FortiVPN",
+    "category": "Network",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

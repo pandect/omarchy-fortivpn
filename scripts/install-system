@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# One-time setup so the FortiVPN widget works as your normal user.
+# Run it in a terminal:  sudo ~/.config/omarchy/plugins/fortivpn.bar/scripts/install-system
+#
+# It installs two files and changes nothing else:
+#   /etc/systemd/system/openfortivpn-saml.service   the VPN, run by systemd
+#   /etc/polkit-1/rules.d/50-openfortivpn-saml.rules lets you start/stop it
+set -euo pipefail
+
+[[ $EUID -eq 0 ]] || { echo "Run this with sudo." >&2; exit 1; }
+user="${SUDO_USER:-}"
+[[ -n "$user" && "$user" != root ]] || { echo "Run this with sudo from your own account." >&2; exit 1; }
+[[ "$user" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "Unexpected user name: $user" >&2; exit 1; }
+
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+[[ -r /etc/openfortivpn/config ]] || echo "Note: /etc/openfortivpn/config not found; create it before connecting." >&2
+
+install -m 0644 "$here/system/openfortivpn-saml.service" /etc/systemd/system/openfortivpn-saml.service
+sed "s/@USER@/$user/" "$here/system/50-openfortivpn-saml.rules" > /etc/polkit-1/rules.d/50-openfortivpn-saml.rules
+chmod 0644 /etc/polkit-1/rules.d/50-openfortivpn-saml.rules
+systemctl daemon-reload
+
+echo "Done. $user can now start and stop openfortivpn-saml.service without sudo."

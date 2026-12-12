@@ -1,0 +1,22 @@
+# Installed to /etc/systemd/system by scripts/install-system.
+#
+# openfortivpn needs root to bring up pppd, routes and DNS, so it runs here as
+# a system service. You never become root: the polkit rule next to this file
+# lets your user start and stop this one unit, and nothing else.
+[Unit]
+Description=OpenFortiVPN (SAML login)
+After=network-online.target
+Wants=network-online.target
+Documentation=man:openfortivpn(1)
+
+[Service]
+# openfortivpn tells systemd READY=1 once the tunnel is up, so "activating"
+# means "waiting for login / connecting" and "active" means connected.
+Type=notify
+# Reads /etc/openfortivpn/config, same as running it by hand.
+ExecStart=/usr/bin/openfortivpn --saml-login -v
+# The SAML login is done by a person in a browser, so allow time for it.
+TimeoutStartSec=5min
+# A restart would open a new login page on its own; leave that to you.
+Restart=no
+PrivateTmp=true

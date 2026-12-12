@@ -1,0 +1,12 @@
+// Installed to /etc/polkit-1/rules.d by scripts/install-system.
+// Lets the user named below start, stop and restart openfortivpn-saml.service
+// without a password. It grants nothing else.
+polkit.addRule(function (action, subject) {
+  if (action.id == "org.freedesktop.systemd1.manage-units" &&
+      action.lookup("unit") == "openfortivpn-saml.service" &&
+      subject.user == "@USER@") {
+    var verb = action.lookup("verb");
+    if (verb == "start" || verb == "stop" || verb == "restart")
+      return polkit.Result.YES;
+  }
+});
